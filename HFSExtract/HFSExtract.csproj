@@ -9,4 +9,8 @@
         <DisableImplicitNamespaceImports>true</DisableImplicitNamespaceImports>
     </PropertyGroup>
 
+    <ItemGroup>
+      <EmbeddedResource Include="Keys\content-6f.bin" LogicalName="HFSExtract.Keys.content-6f.bin" />
+    </ItemGroup>
+
 </Project>

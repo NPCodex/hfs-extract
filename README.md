@@ -52,11 +52,22 @@ Input can be a single `.hfs` file, a directory containing archives, or a client 
 | `--filter "glob"` | Match the full internal path, case-insensitively; supports `*`, `?`, `/` and `\`. |
 | `--quiet` | Suppress per-archive and per-file output; keep errors and the final summary. |
 | `--overwrite` | Allow replacing existing output files. By default, existing files cause an error. |
+| `--raw` | Write contents exactly as archived, without removing the content layer described below. |
 | `--help` / `-h` | Display help. |
 
 `--list` and `--verify` are mutually exclusive. Normal extraction also checks v4 payload MD5 before writing. Files are processed individually in memory, so large files require corresponding free memory. Full extraction also requires sufficient disk space.
 
 The final line is `Summary: archives=..., files=..., bytes=..., failures=...`. `files` and `bytes` count successful entries matching the filter; `failures` includes archive parsing, decryption, verification and output errors. Exit code **0** means the operation succeeded; **1** means invalid arguments or at least one failure. Processing continues after individual failures.
+
+## Encrypted game database
+
+`sqlite/heroes.db3` has a second layer inside the archive: one marker byte, then the SQLite file XORed with a repeating 4096-byte key. Extraction removes it, so the output opens in any SQLite viewer:
+
+```powershell
+.\HFSExtract.CLI.exe "F:\tw_vindictus" "D:\vindictus-db" --filter "sqlite/*"
+```
+
+Only marker `0x6f` is supported, which also covers `heroes_text_deutsch.txt`. Many other `.txt` files under `scripts/` and `resource/localized_text/` use different markers and are still written scrambled. Data is changed only when the result has the expected SQLite or UTF-16 signature. If a client update changes the key, the file is written as archived. `--list` and `--verify` always describe the archived content. This was validated on a Xenaria client (`CurrentInfo.txt` dated 2026-12-14), not on the Taiwan client.
 
 ## Compatibility and validation
 

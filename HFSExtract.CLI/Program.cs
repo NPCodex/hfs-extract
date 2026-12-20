@@ -14,6 +14,7 @@ namespace HFSExtract.CLI {
             public bool Verify { get; set; }
             public bool Quiet { get; set; }
             public bool Overwrite { get; set; }
+            public bool Raw { get; set; }
         }
 
         public static int Main(string[] args) {
@@ -70,6 +71,8 @@ namespace HFSExtract.CLI {
                             } else {
                                 // Validate the payload before creating any output.
                                 var data = archive.ReadFile(filename);
+                                var layerRemoved = !options.Verify && !options.Raw &&
+                                    HFSContentDecoder.TryDecode(filename, data, out data);
                                 size = data.Length;
                                 if (!options.Verify) {
                                     var target = GetSafeOutputPath(options.Output!, filename);
@@ -77,7 +80,7 @@ namespace HFSExtract.CLI {
                                     WriteOutputFile(target, data.Span, options.Overwrite);
                                 }
                                 if (!options.Quiet) {
-                                    Console.WriteLine($"{(options.Verify ? "Verified" : "Extracted")}: {filename} ({size} bytes)");
+                                    Console.WriteLine($"{(options.Verify ? "Verified" : "Extracted")}: {filename} ({size} bytes{(layerRemoved ? ", content layer removed" : "")})");
                                 }
                             }
                             fileCount++;
@@ -126,6 +129,7 @@ namespace HFSExtract.CLI {
                     case "--verify": options.Verify = true; break;
                     case "--quiet": options.Quiet = true; break;
                     case "--overwrite": options.Overwrite = true; break;
+                    case "--raw": options.Raw = true; break;
                     case "--filter":
                         if (++i >= args.Length || string.IsNullOrEmpty(args[i])) {
                             throw new ArgumentException("--filter requires a path glob, for example \"materials/*\".");
@@ -269,6 +273,7 @@ namespace HFSExtract.CLI {
             Console.WriteLine("  --filter <glob> Select archive paths (case-insensitive; * and ? wildcards).");
             Console.WriteLine("  --quiet         Show only the final summary and errors.");
             Console.WriteLine("  --overwrite     Allow replacing existing output files; default is to report a failure.");
+            Console.WriteLine("  --raw           Write contents exactly as archived; do not decrypt heroes.db3 and similar files.");
             Console.WriteLine("  --help, -h      Show this help.");
             Console.WriteLine();
             Console.WriteLine("Example: HFSExtract.CLI C:\\Games\\Vindictus D:\\Extracted --filter \"materials/*\"");

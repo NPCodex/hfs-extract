@@ -130,6 +130,7 @@ namespace HFSExtract.Tests {
             });
 
             TestV2(directory);
+            TestContentDecoder();
 
             Console.WriteLine($"Tests: passed={passed}, failed={failed}");
             return failed == 0 ? 0 : 1;
@@ -166,6 +167,41 @@ namespace HFSExtract.Tests {
                 Reject<InvalidDataException>(() => {
                     using var archive = new HFSArchive(new MemoryStream(damaged, false), metadata.Filename);
                 });
+            });
+        }
+
+        private static void TestContentDecoder() {
+            // Fixed ciphertext prefix of a real database header; contains no game data.
+            Check("content layer decodes known SQLite header", () => {
+                var encoded = Convert.FromHexString("6fc32a2a3848ca32e387a1a3d8e02749ed");
+                Assert(HFSContentDecoder.TryDecode("sqlite/heroes.db3", encoded, out var decoded));
+                Equal("SQLite format 3\0"u8, decoded.Span);
+            });
+            Check("content layer key repeats every 4096 bytes", () => {
+                var plain = new byte[HFSContentDecoder.KeySize * 2 + 100];
+                "SQLite format 3\0"u8.CopyTo(plain);
+                "SQLite format 3\0"u8.CopyTo(plain.AsSpan(HFSContentDecoder.KeySize));
+                var header = Convert.FromHexString("c32a2a3848ca32e387a1a3d8e02749ed");
+                var encoded = new byte[plain.Length + 1];
+                encoded[0] = 0x6f;
+                header.CopyTo(encoded, 1);
+                header.CopyTo(encoded, 1 + HFSContentDecoder.KeySize);
+                Assert(HFSContentDecoder.TryDecode("A.DB3", encoded, out var decoded));
+                Assert(decoded.Length == plain.Length);
+                Equal(plain.AsSpan(0, 16), decoded.Span.Slice(HFSContentDecoder.KeySize, 16));
+            });
+            Check("content layer leaves other data unchanged", () => {
+                var encoded = Convert.FromHexString("6fc32a2a3848ca32e387a1a3d8e02749ed");
+                var wrongMarker = (byte[])encoded.Clone();
+                wrongMarker[0] = 0x70;
+                var wrongSignature = (byte[])encoded.Clone();
+                wrongSignature[16] ^= 1;
+                foreach (var (path, data) in new[] {
+                    ("a.db3", wrongMarker), ("a.db3", wrongSignature), ("a.vtf", encoded), ("a.txt", encoded),
+                    ("a.db3", "SQLite format 3\0"u8.ToArray()), ("a.db3", new byte[] { 0x6f }), ("a.txt", Array.Empty<byte>()) }) {
+                    Assert(!HFSContentDecoder.TryDecode(path, data, out var unchanged));
+                    Equal(data, unchanged.Span);
+                }
             });
         }
 
